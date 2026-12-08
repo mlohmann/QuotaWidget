@@ -12,7 +12,7 @@ A lightweight macOS floating HUD and WidgetKit dashboard (`systemMedium` and `sy
 
 ## Requirements
 
-- macOS 14.0+
+- macOS 12.0+
 - Xcode Command Line Tools (`xcrun swiftc` and `codesign`)
 - Python 3 (standard library only)
 
@@ -60,12 +60,31 @@ Reads rate limits via `codex app-server`. Optional config field:
 
 - `binary`: Custom path to the `codex` binary (auto-detected if omitted).
 
+> **Using the VS Code Codex extension without the standalone ChatGPT app:** You can point `binary` to the `codex` executable bundled inside your VS Code extension directory, for example:
+>
+> ```json
+> {
+>   "name": "Codex",
+>   "provider": "codex",
+>   "enabled": true,
+>   "binary": "~/.vscode/extensions/openai.chatgpt-<version>-darwin-x64/bin/macos-x86_64/codex"
+> }
+> ```
+>
+> Find the exact path on your machine with:
+>
+> ```bash
+> find ~/.vscode/extensions -maxdepth 4 -name "codex"
+> ```
+
 ### Gemini (`gemini`)
 
 Reads quota via `agy usage --json`. Optional config fields:
 
-- `binary`: Custom path to `agy` (auto-detected if omitted).
+- `binary`: Custom path to `agy` (auto-detected if omitted, e.g. `~/.gemini/bin/agy`).
 - `group`: Usage group name (defaults to `"Gemini Models"`).
+
+> If `agy usage --json` reports that you are not signed in, run `~/.gemini/bin/agy` once in your terminal to complete sign-in, then refresh the HUD.
 
 ### Claude (`claude`)
 
@@ -125,3 +144,14 @@ Verify the Swift app + widget build and codesign without touching your installed
 ```bash
 python3 install.py --build-only
 ```
+
+## macOS 12 / Older SDK Compatibility
+
+If you are building on macOS 12 (Monterey) or with an older Xcode Command Line Tools SDK (e.g. SDK 13.1 / Swift 5.7), the following adjustments are required (already applied in this repository):
+
+1. **Deployment target (`install.py`)**: Set `LSMinimumSystemVersion` to `"12.0"` and the `swiftc` target flag to `"-apple-macos12.0"`.
+2. **WidgetKit APIs (`Widget.swift`)**: Replace macOS 14-only `.containerBackground(for: .widget)` and `.contentMarginsDisabled()` with `.frame(maxWidth: .infinity, maxHeight: .infinity).background(BeveledGlassBackground(...))`.
+3. **Window chrome & crash avoidance (`App.swift`)**:
+   - Remove macOS 13-only `.windowResizability(.contentSize)` from `MonitorApp`.
+   - Avoid mutating `window.styleMask = [.borderless]` on a SwiftUI `WindowGroup` window (which crashes AppKit in `-[NSView setNextResponder:]` on macOS 12). Instead, keep `.windowStyle(.hiddenTitleBar)` and hide the titlebar and standard window buttons (`closeButton`, `miniaturizeButton`, `zoomButton`) with `titlebarAppearsTransparent = true`.
+4. **SF Symbols (`App.swift`, `Widget.swift`, `Shared.swift`)**: Use macOS 12-compatible symbol names such as `"gauge"` instead of SF Symbols 4+ names like `"gauge.with.dots.needle.67percent"`.
