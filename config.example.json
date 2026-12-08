@@ -1,0 +1,31 @@
+{
+  "services": [
+    {
+      "name": "Codex",
+      "provider": "codex",
+      "enabled": true,
+      "binary": "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
+    },
+    {
+      "name": "Gemini",
+      "provider": "gemini",
+      "enabled": true,
+      "binary": "~/.local/bin/agy",
+      "group": "Gemini Models"
+    },
+    {
+      "name": "Claude",
+      "provider": "claude",
+      "enabled": true,
+      "credentials_file": "~/.claude/.credentials.json",
+      "keychain_service": "Claude Code-credentials"
+    },
+    {
+      "name": "Custom Service",
+      "provider": "command",
+      "enabled": false,
+      "command": ["/path/to/your-quota-script.sh", "--json"],
+      "timeout": 25
+    }
+  ]
+}
