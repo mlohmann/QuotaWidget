@@ -1,3 +1,5 @@
+from email.message import Message
+from io import BytesIO
 import json
 import os
 from pathlib import Path
@@ -6,6 +8,9 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError
+from urllib.request import HTTPSHandler
+from urllib.response import addinfourl
 
 import refresh
 import setup
@@ -63,8 +68,29 @@ class QuotaTests(unittest.TestCase):
                     "env-local-token",
                 )
 
-        with self.assertRaises(ValueError):
-            refresh.claude({"url": "http://example.com/api/oauth/usage"})
+    def test_claude_rejects_endpoint_overrides_before_loading_token(self):
+        with patch.object(refresh, "claude_token") as token:
+            for url in ("https://example.com/api/oauth/usage", "http://localhost",
+                        "https://api.anthropic.com/other"):
+                with self.subTest(url=url), self.assertRaises(ValueError):
+                    refresh.claude({"url": url})
+            token.assert_not_called()
+
+    def test_claude_does_not_follow_redirects(self):
+        headers = Message()
+        headers["Location"] = "https://example.com/redirect"
+        response = addinfourl(BytesIO(), headers, refresh.CLAUDE_USAGE_URL, 302)
+        response.msg = "Found"
+        with patch.object(refresh, "claude_token", return_value="test-token"), \
+                patch.object(HTTPSHandler, "https_open", return_value=response) as https_open:
+            with self.assertRaises(HTTPError) as error:
+                refresh.claude()
+            error.exception.close()
+        self.assertEqual(error.exception.code, 302)
+        https_open.assert_called_once()
+        request = https_open.call_args[0][0]
+        self.assertEqual(request.full_url, "https://api.anthropic.com/api/oauth/usage")
+        self.assertEqual(request.get_header("Authorization"), "Bearer test-token")
 
     def test_multiple_services_command_and_extensible_provider(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -107,6 +133,23 @@ class QuotaTests(unittest.TestCase):
 
 
 class SetupTests(unittest.TestCase):
+    def test_save_config_preserves_existing_parent_permissions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            parent = Path(directory)
+            parent.chmod(0o750)
+            config = {"services": []}
+
+            existing_path = parent / "config.json"
+            existing_path.touch(mode=0o640)
+            setup.save_config(existing_path, config)
+            self.assertEqual(stat.S_IMODE(parent.stat().st_mode), 0o750)
+            self.assertEqual(stat.S_IMODE(existing_path.stat().st_mode), 0o600)
+
+            new_path = parent / "new" / "config.json"
+            setup.save_config(new_path, config)
+            self.assertEqual(stat.S_IMODE(new_path.parent.stat().st_mode), 0o700)
+            self.assertEqual(stat.S_IMODE(new_path.stat().st_mode), 0o600)
+
     def _run_with_answers(self, config_path, answers, detect_fn=lambda _: False):
         iterator = iter(answers)
         logs = []

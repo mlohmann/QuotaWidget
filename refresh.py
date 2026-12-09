@@ -7,7 +7,6 @@ import selectors
 import shutil
 import subprocess
 import time
-import urllib.parse
 import urllib.request
 
 HOME = Path.home()
@@ -201,15 +200,18 @@ def gemini(config=None):
     return gemini_rows(json.loads(raw), group_name=config.get("group") or "Gemini Models")
 
 
+class NoRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def claude(config=None):
     config = config or {}
-    url = config.get("url") or CLAUDE_USAGE_URL
-    parsed = urllib.parse.urlparse(url)
-    if parsed.scheme != "https" and parsed.hostname not in ("localhost", "127.0.0.1"):
-        raise ValueError("Claude usage URL must use HTTPS")
+    if config.get("url") and config["url"] != CLAUDE_USAGE_URL:
+        raise ValueError("Claude usage URL must match the Anthropic usage endpoint")
     token = claude_token(config)
     req = urllib.request.Request(
-        url,
+        CLAUDE_USAGE_URL,
         headers={
             "Authorization": f"Bearer {token}",
             "anthropic-beta": "oauth-2025-04-20",
@@ -217,7 +219,8 @@ def claude(config=None):
             "Accept": "application/json",
         },
     )
-    with urllib.request.urlopen(req, timeout=25) as resp:
+    opener = urllib.request.build_opener(NoRedirects())
+    with opener.open(req, timeout=25) as resp:
         return claude_rows(json.loads(resp.read().decode()))
 
 

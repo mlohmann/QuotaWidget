@@ -34,10 +34,6 @@ def default_detect(provider):
 def save_config(path, config):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    try:
-        os.chmod(path.parent, 0o700)
-    except OSError:
-        pass
     fd, tmp_name = tempfile.mkstemp(prefix=".config.", suffix=".tmp", dir=path.parent)
     tmp_path = Path(tmp_name)
     try:
